@@ -323,6 +323,7 @@ a{color:var(--proj);text-underline-offset:3px}
 .plano .btn{width:100%}
 .plano .nota{margin-top:12px;font-size:15px;color:var(--t2);text-align:center}
 .toast{margin-top:8px;font-size:15px;font-weight:500;text-align:center;min-height:1px}
+.ja-ass{margin-top:14px;text-align:center;font-size:14px;color:var(--t2);line-height:1.5}.ja-ass a{color:var(--tinta);font-weight:700;text-decoration:underline;text-underline-offset:3px}.ja-ass span{font-size:13px}
 .cond{margin-top:12px;font-size:13px;color:var(--t2);border-top:1px solid var(--linha);padding-top:12px}
 
 /* dúvidas */
@@ -990,6 +991,7 @@ footer .legal li+li{margin-top:8px}
 </details>
 <a class="btn pri" href="app/" id="assinar">Testar grátis por 15 dias</a>
 <p class="garantias centro">15 dias grátis, sem cartão. Cancele quando quiser.</p>
+<p class="ja-ass">Prefere assinar agora? <a id="ja-ass" href="https://pay.kiwify.com.br/cjlpvag" rel="noopener">Assinar o anual</a><br><span>Depois, crie a conta no app com o mesmo e-mail da compra.</span></p>
 <p class="toast" id="toast" aria-live="polite"></p>
 <p class="cond" id="cond"></p>
 </div>
@@ -1026,11 +1028,11 @@ footer .legal li+li{margin-top:8px}
 <div class="dock" id="dock"><a class="btn pri" href="#preco">Testar grátis por 15 dias</a></div>
 <footer>
 <div class="in">
-<p>O Antevê é oferecido por [nome, CPF ou CNPJ e endereço do responsável]. Suporte: <a href="mailto:suporte.anteve@gmail.com">suporte.anteve@gmail.com</a>.</p>
+<p>O Antevê é oferecido por Tarcísio Rios da Silva, CPF 092.196.827-29, Rua 4A, nº 202, Área Feira (Feira do Produtor), Setor Habitacional Vicente Pires, Brasília (DF), CEP 72006-253. Suporte: <a href="mailto:suporte.anteve@gmail.com">suporte.anteve@gmail.com</a>.</p>
 <p>O Antevê é uma ferramenta de organização financeira. Não é consultoria financeira, contábil ou de investimentos, e não recomenda investimentos. Seus dados são usados só para mostrar as suas contas e não são vendidos a ninguém.</p>
 <details id="termos"><summary>Termos de uso</summary><div class="legal">
 <p><b>O que é o Antevê.</b> Uma ferramenta online de organização e previsão financeira para empresários. Ela mostra o que você lança e previsões calculadas a partir disso. Não é consultoria financeira, contábil, jurídica ou de investimentos, não recomenda investimentos nem a compra ou venda de ativos, e as decisões são suas.</p>
-<p><b>Quem oferece.</b> [nome, CPF ou CNPJ e endereço do responsável], e-mail suporte.anteve@gmail.com.</p>
+<p><b>Quem oferece.</b> Tarcísio Rios da Silva, CPF 092.196.827-29, Rua 4A, nº 202, Área Feira (Feira do Produtor), Setor Habitacional Vicente Pires, Brasília (DF), CEP 72006-253, e-mail suporte.anteve@gmail.com.</p>
 <p><b>Quem pode usar.</b> Pessoas com 18 anos ou mais. Para criar a conta, você informa dados de cadastro verdadeiros, como nome, e-mail e telefone, e cuida do acesso à sua conta.</p>
 <p><b>Teste grátis.</b> Toda conta nova tem 15 dias grátis, com tudo liberado e sem cartão de crédito. No fim do teste, o uso depende de uma assinatura. Como não pedimos cartão, nada é cobrado sozinho: você só paga se escolher assinar.</p>
 <p><b>Assinatura.</b> R$ 47 por mês ou R$ 394,80 por ano, no cartão ou Pix, pela plataforma de pagamento indicada na compra. A assinatura renova sozinha no fim de cada período até você cancelar. Você cancela quando quiser pelo link do e-mail de compra ou pelo e-mail de suporte, e a cobrança seguinte não acontece.</p>
@@ -1044,7 +1046,7 @@ footer .legal li+li{margin-top:8px}
 <p><b>Mudanças nos termos.</b> Avisaremos por e-mail com antecedência sobre mudanças importantes.</p>
 <p><b>Contato e foro.</b> Pelo e-mail suporte.anteve@gmail.com. Fica eleito o foro do domicílio do consumidor.</p></div></details>
 <details id="privacidade"><summary>Política de privacidade</summary><div class="legal">
-<p><b>Quem cuida dos seus dados.</b> Controlador: [nome, CPF ou CNPJ e endereço do responsável]. Contato e encarregado de dados: suporte.anteve@gmail.com.</p>
+<p><b>Quem cuida dos seus dados.</b> Controlador: Tarcísio Rios da Silva, CPF 092.196.827-29, Rua 4A, nº 202, Área Feira (Feira do Produtor), Setor Habitacional Vicente Pires, Brasília (DF), CEP 72006-253. Contato e encarregado de dados: suporte.anteve@gmail.com.</p>
 <p><b>Que dados coletamos.</b></p>
 <ul>
 <li>Dados de cadastro, como nome, e-mail e telefone, para criar e proteger a sua conta e falar com você.</li>
@@ -1266,7 +1268,8 @@ plano.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retu
 $('valor').innerHTML=a?'R$ 32,90<small>/mês</small>':'R$ 47<small>/mês</small>';
 $('cobra').textContent=a?'R$ 394,80 por ano, à vista. No mensal seriam R$ 564.':'Cerca de R$ 1,57 por dia, cobrado todo mês.';
 $('econ').innerHTML=a?'<b>Você economiza R$ 169,20 por ano.</b>':'Sem fidelidade. Cancele quando quiser.';
-$('cond').textContent=cond[a?'ano':'mes']});
+$('cond').textContent=cond[a?'ano':'mes'];
+const j=$('ja-ass');j.href=a?'https://pay.kiwify.com.br/cjlpvag':'https://pay.kiwify.com.br/4yzrUUf';j.textContent=a?'Assinar o anual':'Assinar o mensal'});
 }
 /* calculadora do dia do vermelho */
 (()=>{const f=document.getElementById('calc-f');if(!f)return;
