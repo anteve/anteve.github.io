@@ -848,7 +848,7 @@ label.btn{cursor:pointer}
   <a class="nav" href="#ajustes"><svg><use href="#i-sliders"/></svg>Ajustes e canais</a>
   <a class="nav" href="#conta"><svg><use href="#i-id"/></svg>Conta</a>
   <div style="padding:14px 4px 0"><button class="btn y full" data-act="lancar"><svg><use href="#i-plus"/></svg>Lançar</button></div>
-  <div class="foot"><a class="me" id="meLink" href="#conta"></a><span id="sync">Salvando…</span> <a href="mailto:suporte.anteve@gmail.com" style="color:inherit">Suporte</a></div>
+  <div class="foot"><a class="me" id="meLink" href="#conta"></a><span id="sync"></span> <a href="mailto:suporte.anteve@gmail.com" style="color:inherit">Suporte</a></div>
  </aside>
 
  <header class="top">
@@ -996,9 +996,10 @@ function movs0(esp,end){ // todos os movimentos de dinheiro de uma área até a 
  const prev=esp==="emp"?previstas(end):[];
  for(const l of S.lanc.concat(prev)){
   if(l.esp!==esp) continue;
-  if(l.tipo==="venda"){ for(const m of repasses(l).out) if(m.data>B.data&&m.data<=end) out.push(l.prev?{...m,prev:true}:m); continue }
+  const novo=!!(l.cr&&l.cr>(+B.ts||0)); // lançado depois de informar o saldo: conta mesmo com data igual ou anterior à do saldo
+  if(l.tipo==="venda"){ for(const m of repasses(l).out) if((m.data>B.data||novo)&&m.data<=end) out.push(l.prev?{...m,prev:true}:m); continue }
   for(const d of occ(l,end)){
-   if(d<=B.data) continue;
+   if(d<=B.data&&!novo) continue;
    out.push({lid:l.id,data:d,valor:l.tipo==="saida"?-l.valor:l.valor,desc:l.desc,cat:l.cat,tipo:l.tipo,pago:(l.pagos||[]).includes(d),rec:!!l.rec});
   }
  }
@@ -1032,9 +1033,9 @@ function caixa(esp,dias=90,extra=[]){ // saldo de hoje e projeção dia a dia
  const t=today(),B=esp==="emp"?S.base:S.basePes,end=addD(t,dias);
  const all=extra.length?movs(esp,end).concat(extra).sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0):movs(esp,end).slice();
  let hoje=B.valor;const atras=[];
- for(const m of all){ if(m.data<=t){ if(realizado(m,t)) hoje+=m.valor; else atras.push(m) } }
+ for(const m of all){ if(m.data<=t){ if(realizado(m,t)) hoje+=m.valor; else if(m.data<t) atras.push(m) } } // atrasada é só o que venceu antes de hoje
  const serie=[];let s=hoje+atras.reduce((a,m)=>a+m.valor,0);
- const fut=all.filter(m=>m.data>t);let j=0;
+ const fut=all.filter(m=>m.data>t||(m.data===t&&!realizado(m,t)));let j=0; // o que vence hoje e não foi pago entra como "vence hoje"
  for(let i=0;i<=dias;i++){const d=addD(t,i);while(j<fut.length&&fut[j].data<=d){s+=fut[j].valor;j++}serie.push({d,s:r2(s)})}
  const red=serie.findIndex(x=>x.s<0);
  let min=serie[0],volta=-1;for(const x of serie) if(x.s<min.s) min=x;
@@ -1341,15 +1342,15 @@ V.contas=()=>{
  for(const l of S.lanc){ if(l.esp!=="emp"||l.tipo==="venda") continue;
   for(const d of occ(l,b)){ if(d<a) continue;const pago=(l.pagos||[]).includes(d);
    if(ctab==="pagas"?!pago:(pago||(ctab==="pagar"?l.tipo!=="saida":l.tipo!=="entrada"))) continue;
-   items.push({l,d,v:l.tipo==="saida"?-l.valor:l.valor,st:pago?(l.tipo==="saida"?"pago":"recebido"):d<t?"atrasado":"aberto",sub:l.cat+(l.rec?", todo mês":"")})}
+   items.push({l,d,v:l.tipo==="saida"?-l.valor:l.valor,st:pago?(l.tipo==="saida"?"pago":"recebido"):d<t?"atrasado":d===t?"vence hoje":"aberto",sub:l.cat+(l.rec?", todo mês":"")})}
  }
  const q=cbusca.trim().toLowerCase();let lst=items.filter(i=>!q||(i.l.desc||"").toLowerCase().includes(q)||(i.sub||"").toLowerCase().includes(q));
- lst.sort((x,y)=>ctab==="pagas"?(x.d<y.d?1:-1):(({atrasado:0,aberto:1})[x.st]-({atrasado:0,aberto:1})[y.st])||(x.d<y.d?-1:1));
+ lst.sort((x,y)=>ctab==="pagas"?(x.d<y.d?1:-1):(({atrasado:0,"vence hoje":1,aberto:2})[x.st]-({atrasado:0,"vence hoje":1,aberto:2})[y.st])||(x.d<y.d?-1:1));
  let aPag=0,aRec=0,nAtr=0;const b30=addD(t,30);for(const l of S.lanc){if(l.esp!=="emp"||l.tipo==="venda")continue;
   for(const d of occ(l,b30)){if(d<a||d>b30||(l.pagos||[]).includes(d))continue;if(l.tipo==="saida"){aPag-=l.valor;if(d<t)nAtr++}else aRec+=l.valor}}
  for(const m of movs("emp",b30)) if(m.imp&&m.data>t) aPag+=m.valor;
- const stc={pago:"pos",recebido:"pos",atrasado:"neg",aberto:""};
- const acao=i=>i.st==="aberto"||i.st==="atrasado"?`<button class="icon" title="${i.v<0?"Marcar como pago":"Marcar como recebido"}" aria-label="${i.v<0?"Marcar como pago":"Marcar como recebido"}" data-pay="${i.l.id}|${i.d}">${ic("i-check")}</button>`:`<button class="icon" title="Desmarcar" aria-label="Desmarcar" data-pay="${i.l.id}|${i.d}" style="color:var(--pos)">${ic("i-check")}</button>`;
+ const stc={pago:"pos",recebido:"pos",atrasado:"neg","vence hoje":"neg",aberto:""};
+ const acao=i=>i.st==="aberto"||i.st==="atrasado"||i.st==="vence hoje"?`<button class="icon" title="${i.v<0?"Marcar como pago":"Marcar como recebido"}" aria-label="${i.v<0?"Marcar como pago":"Marcar como recebido"}" data-pay="${i.l.id}|${i.d}">${ic("i-check")}</button>`:`<button class="icon" title="Desmarcar" aria-label="Desmarcar" data-pay="${i.l.id}|${i.d}" style="color:var(--pos)">${ic("i-check")}</button>`;
  return `<div class="ph"><div><h1>Contas</h1><p>Boletos, aluguel, fornecedor e o que clientes te devem fora das vendas. Marque o que já foi pago.</p></div><button class="btn y" data-act="lancarGasto">${ic("i-plus")}Lançar conta</button></div>
  <div class="tots" style="margin-bottom:16px"><div class="card"><span>A pagar em 30 dias</span><b class="neg">${sg0(aPag)}</b><small>${nAtr?nAtr+" atrasada"+(nAtr>1?"s":"")+", ":""}com o imposto estimado</small></div><div class="card"><span>A receber em 30 dias</span><b class="pos">${sg0(aRec)}</b><small>boletos e entradas fora das vendas</small></div></div>
  <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="seg">${[["pagar","A pagar"],["receber","A receber"],["pagas","Pagas"]].map(x=>`<button data-ct="${x[0]}" class="${x[0]===ctab?"on":""}">${x[1]}</button>`).join("")}</div><input id="cbusca" type="search" placeholder="Buscar conta" value="${esc(cbusca)}" class="busca" aria-label="Buscar conta"></div>
@@ -1724,18 +1725,18 @@ function drawLancar(){
  const c=canalById(L.canal);
  openModal(`<div class="ch"><h2>${L._edit?"Editar lançamento":"Novo lançamento"}</h2><button class="icon" data-x aria-label="Fechar">${ic("i-x")}</button></div>
  ${L._edit?"":`<div class="seg">${[["venda","Venda"],["gasto","Gasto"],["entrada","Entrada"],["pes","Pessoal"]].map(x=>`<button type="button" data-lm="${x[0]}" class="${x[0]===m?"on":""}">${x[1]}</button>`).join("")}</div>`}
- <form id="fL" class="grid" style="gap:12px">
+ <form id="fL" class="grid" style="gap:12px" novalidate>
   ${m==="pes"&&!L._edit?`<div class="seg">${[["saida","Gasto pessoal"],["entrada","Dinheiro que entrou"]].map(x=>`<button type="button" data-lt="${x[0]}" class="${x[0]===L.tipo?"on":""}">${x[1]}</button>`).join("")}</div>`:""}
   <div class="grid g2"><label class="f">${isV?"Valor vendido":"Valor"}<input name="valor" inputmode="decimal" required placeholder="0,00" value="${L.valor===""?"":String(L.valor).replace(".",",")}"></label>
   ${isV?`<label class="f">Canal<select name="canal">${optCanais(L.canal)}</select></label>`:`<label class="f">Categoria<select name="cat">${optCat(cats,L.cat)}</select></label>`}</div>
   <div class="grid g2"><label class="f">${isV?"Data da venda":"Vencimento ou data"}<input name="data" type="date" required value="${L.data}"></label>
-  ${isV?(c&&c.pz==="parcelado"?`<label class="f">Parcelas do cliente<input name="parc" type="number" min="1" max="18" value="${L.parc||1}"></label>`:`<label class="f">Descrição<small>opcional</small><input name="desc" value="${esc(L.desc)}" placeholder="Ex.: 3 pedidos"></label>`):`<label class="f">Descrição<input name="desc" required value="${esc(L.desc)}" placeholder="${m==="gasto"?"Ex.: Boleto do fornecedor":"Ex.: Aluguel"}"></label>`}</div>
+  ${isV?(c&&c.pz==="parcelado"?`<label class="f">Parcelas do cliente<input name="parc" type="number" min="1" max="18" value="${L.parc||1}"></label>`:`<label class="f">Descrição<small>opcional</small><input name="desc" value="${esc(L.desc)}" placeholder="Ex.: 3 pedidos"></label>`):`<label class="f">Descrição<small>opcional</small><input name="desc" maxlength="80" value="${esc(L.desc)}" placeholder="${m==="gasto"?"Ex.: Boleto do fornecedor":"Ex.: Aluguel"}"></label>`}</div>
   ${isV&&c&&c.pz==="parcelado"?`<label class="f">Descrição<small>opcional</small><input name="desc" value="${esc(L.desc)}"></label>`:""}
   ${isV&&c?(()=>{const o=Object.assign({taxaPct:c.taxaPct,taxaFixa:c.taxaFixa,n:c.n},L.ov||{});return `<details class="ovd" ${L.ov||L.ovOpen?"open":""}><summary>Taxa e prazo desta venda${L.ov?" (personalizado)":""}</summary><p class="soft" style="margin:6px 0 8px;font-size:13px">Vem com o padrão do ${esc(c.nome)}. Mude só se esta venda teve outra taxa ou outro prazo, como um frete grátis ou um plano diferente.</p><div class="grid g3"><label class="f">Taxa %<input name="ovT" inputmode="decimal" value="${String(o.taxaPct).replace(".",",")}"></label><label class="f">Taxa fixa R$<input name="ovX" inputmode="decimal" value="${String(o.taxaFixa).replace(".",",")}"></label>${c.pz==="dias"?`<label class="f">Cai em quantos dias<input name="ovN" type="number" min="0" max="365" value="${o.n}"></label>`:""}</div>${L.ov?`<button type="button" class="btn g sm" data-ovreset style="margin-top:8px">Voltar ao padrão do canal</button>`:""}</details>`})():""}
   ${isV?"":`<div class="row" style="gap:6px 20px"><label class="chk"><input type="checkbox" name="rec" ${L.rec?"checked":""}> Repete todo mês</label>${L._edit?"":`<label class="chk">Parcelas <input name="parcN" type="number" min="1" max="36" value="${L.parcN||1}" style="width:72px" aria-label="Número de parcelas"></label>`}<label class="chk"><input type="checkbox" name="pago" ${L.pago?"checked":""}> ${L.tipo==="entrada"||m==="entrada"?"Já recebi":"Já paguei"}</label></div>`}
   ${m==="gasto"&&L.cat==="Pró-labore"&&!L._edit?`<label class="chk"><input type="checkbox" name="espelho" ${L.espelho?"checked":""}> Lançar também como entrada nas finanças pessoais</label>`:""}
-  <div id="lPrev"></div>
   <div class="row" style="justify-content:flex-end"><button type="button" class="btn g" data-x>Cancelar</button><button class="btn y">${L._edit?"Salvar":"Lançar"}</button></div>
+  <div id="lPrev" aria-live="polite"></div>
  </form>`);
  const f=$("#fL");
  const sync=()=>{const d=new FormData(f);L.valor=num(d.get("valor"));L.data=d.get("data")||today();L.desc=(d.get("desc")||"").trim();if(d.has("canal"))L.canal=d.get("canal");if(d.has("cat"))L.cat=d.get("cat");if(d.has("parc"))L.parc=Math.max(1,+d.get("parc")||1);
@@ -1749,10 +1750,10 @@ function drawLancar(){
 }
 function novos(){ // lançamentos que o formulário vai criar
  const m=L.modo,v=r2(L.valor),out=[];if(!v)return out;
- if(m==="venda"){const c=canalById(L.canal);out.push({id:L._edit||uid(),esp:"emp",tipo:"venda",canal:L.canal,valor:v,data:L.data,desc:L.desc||("Venda "+c.nome),parc:c.pz==="parcelado"?L.parc:1,ov:L.ov||undefined});return out}
+ if(m==="venda"){const c=canalById(L.canal);out.push({id:L._edit||uid(),cr:L._edit?L.cr:Date.now(),esp:"emp",tipo:"venda",canal:L.canal,valor:v,data:L.data,desc:L.desc||("Venda "+c.nome),parc:c.pz==="parcelado"?L.parc:1,ov:L.ov||undefined});return out}
  const esp=m==="pes"?"pes":"emp",tipo=m==="gasto"?"saida":m==="entrada"?"entrada":L.tipo,n=L._edit?1:L.parcN;
- for(let k=0;k<n;k++){const d=addM(L.data,k);out.push({id:k===0&&L._edit?L._edit:uid(),esp,tipo,desc:(L.desc||L.cat)+(n>1?` (${k+1}/${n})`:""),cat:L.cat,valor:n>1?r2(v/n):v,data:d,rec:L.rec?"mensal":null,ate:L._edit?L.ate:undefined,pagos:L.pago&&d<=today()?[d]:L._edit?(L.pagos||[]).filter(x=>x!==L.data):[],par:L.par})}
- if(m==="gasto"&&L.cat==="Pró-labore"&&L.espelho&&!L._edit){const o=out[0];const p={id:uid(),esp:"pes",tipo:"entrada",desc:"Pró-labore",cat:"Pró-labore",valor:o.valor,data:o.data,rec:o.rec,pagos:[...o.pagos],par:o.id};o.par=p.id;out.push(p)}
+ for(let k=0;k<n;k++){const d=addM(L.data,k);out.push({id:k===0&&L._edit?L._edit:uid(),cr:L._edit?L.cr:Date.now(),esp,tipo,desc:(L.desc||L.cat)+(n>1?` (${k+1}/${n})`:""),cat:L.cat,valor:n>1?r2(v/n):v,data:d,rec:L.rec?"mensal":null,ate:L._edit?L.ate:undefined,pagos:L.pago&&d<=today()?[d]:L._edit?(L.pagos||[]).filter(x=>x!==L.data):[],par:L.par})}
+ if(m==="gasto"&&L.cat==="Pró-labore"&&L.espelho&&!L._edit){const o=out[0];const p={id:uid(),cr:Date.now(),esp:"pes",tipo:"entrada",desc:"Pró-labore",cat:"Pró-labore",valor:o.valor,data:o.data,rec:o.rec,pagos:[...o.pagos],par:o.id};o.par=p.id;out.push(p)}
  return out;
 }
 function prever(){const el=$("#lPrev");if(!el)return;const ns=novos();if(!ns.length){el.innerHTML="";return}
@@ -1790,7 +1791,7 @@ function editarOrc(){const cats=CAT.pes_s;openModal(`<div class="ch"><h2>Orçame
 function formInv(id,aporte){const i=S.inv.find(x=>x.id===id);
  if(aporte){openModal(`<div class="ch"><h2>Aporte em ${esc(i.nome)}</h2><button class="icon" data-x aria-label="Fechar">${ic("i-x")}</button></div><form id="fI" class="grid" style="gap:12px"><label class="f">Valor colocado<input name="v" inputmode="decimal" required></label><label class="chk"><input type="checkbox" name="pes" checked> Lançar como saída nas finanças pessoais hoje</label><div class="row" style="justify-content:flex-end"><button type="button" class="btn g" data-x>Cancelar</button><button class="btn y">Salvar</button></div></form>`);
   $("#fI").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),v=num(f.get("v"));if(!v)return;i.aplicado=r2(+i.aplicado+v);i.atual=r2(+i.atual+v);
-   if(f.get("pes"))S.lanc.push({id:uid(),esp:"pes",tipo:"saida",desc:"Aporte: "+i.nome,cat:"Outros",valor:v,data:today(),rec:null,pagos:[today()]});save();closeModal();render();toast("Aporte registrado")};return}
+   if(f.get("pes"))S.lanc.push({id:uid(),cr:Date.now(),esp:"pes",tipo:"saida",desc:"Aporte: "+i.nome,cat:"Outros",valor:v,data:today(),rec:null,pagos:[today()]});save();closeModal();render();toast("Aporte registrado")};return}
  const x=i||{nome:"",classe:"rf",aplicado:"",atual:""};
  openModal(`<div class="ch"><h2>${i?"Editar investimento":"Novo investimento"}</h2><button class="icon" data-x aria-label="Fechar">${ic("i-x")}</button></div><form id="fI" class="grid" style="gap:12px"><label class="f">Nome<input name="nome" required value="${esc(x.nome)}" placeholder="Ex.: CDB do banco"></label><label class="f">Tipo<select name="classe">${CLASSES.map(c=>`<option value="${c[0]}" ${c[0]===x.classe?"selected":""}>${c[1]}</option>`).join("")}</select></label>
  <div class="grid g2"><label class="f">Quanto aplicou<input name="aplicado" inputmode="decimal" required value="${x.aplicado===""?"":(+x.aplicado).toLocaleString("pt-BR")}"></label><label class="f">Quanto vale hoje<small>Se não souber, repita o valor aplicado</small><input name="atual" inputmode="decimal" value="${x.atual===""?"":(+x.atual).toLocaleString("pt-BR")}"></label></div><div class="row" style="justify-content:flex-end"><button type="button" class="btn g" data-x>Cancelar</button><button class="btn y">Salvar</button></div></form>`);
@@ -1868,7 +1869,7 @@ function lerOnb(){const v=id=>{const e=$("#"+id);return e?e.value:undefined};
  if(v("oS")!==undefined)O.saldo=v("oS");if(v("oP")!==undefined)O.saldoPes=v("oP");
  $$("[data-oc]").length&&(O.canais=$$("[data-oc]").filter(c=>c.checked).map(c=>c.dataset.oc))}
 function fimOnb(){lerOnb();const s=blank();s.perfil={nome:O.nome||"Minha empresa",dono:O.dono,tipo:O.tipo,regime:O.regime,imposto:O.regime==="mei"?0:O.imposto,das:num(O.das)};
- if(!s.trial)s.trial={inicio:today()};s.canais.forEach(c=>c.ativo=O.canais.includes(c.id));s.base={valor:num(O.saldo),data:today()};s.basePes={valor:O.pes?num(O.saldoPes):0,data:today()};
+ if(!s.trial)s.trial={inicio:today()};s.canais.forEach(c=>c.ativo=O.canais.includes(c.id));s.base={valor:num(O.saldo),data:today(),ts:Date.now()};s.basePes={valor:O.pes?num(O.saldoPes):0,data:today(),ts:Date.now()};
  s.foco=O.foco;s.mod={pes:!!O.pes,inv:!!O.inv};s.tourFeito=true;s.reservaMin=2000;S=s;save();
  const F=FOCOS.find(f=>f[0]===O.foco)||FOCOS[0];location.hash=F[2];render();
  const m={vermelho:["venda","Pronto. Lance uma venda ou conta e veja o seu caixa futuro."],retirar:["gasto","Pronto. Lance as contas do mês para ver quanto dá para retirar."],separar:["pes","Pronto. O que é seu fica aqui em Pessoal, separado da empresa."],contas:["gasto","Pronto. Comece pela conta que vence primeiro."]}[O.foco];
@@ -2169,6 +2170,11 @@ async function nuvemFlush(){if(nSalvando){nDeNovo=true;return}nSalvando=true;set
  catch(e){setSync(e.status===401||e.status===403?"Não salvou: confira seu acesso":"Sem internet, guardado neste aparelho");if(!e.status||e.status===429||e.status>=500){nFalhas++;setTimeout(nuvemFlush,Math.min(60000,5000*2**(nFalhas-1))+Math.random()*2000)}}
  nSalvando=false;if(nDeNovo){nDeNovo=false;nuvemFlush()}}
 
+/* ---- contas criadas antes de 07/12: o saldo não tinha hora, e o que foi lançado no mesmo dia ficava fora do caixa ---- */
+function migrarBase(){if(!S||!S.conta||S.exemplo)return false;let mud=false;
+ for(const B of [S.base,S.basePes])if(B&&!B.ts){B.ts=1;mud=true}
+ if(mud)for(const l of S.lanc||[])if(!l.cr)l.cr=2;return mud}
+
 /* ---- regras do cadastro (as mesmas do Supabase: minúscula, maiúscula, número e símbolo) ---- */
 const SIMB=/[!@#$%^&*()_+\-=\[\]{};':"\\|<>?,.\/`~]/;
 const REGRAS=[["len","8 caracteres ou mais",s=>s.length>=8],["mai","Uma letra maiúscula",s=>/[A-Z]/.test(s)],["min","Uma letra minúscula",s=>/[a-z]/.test(s)],["num","Um número",s=>/[0-9]/.test(s)],["esp","Um símbolo, como ! @ # $",s=>SIMB.test(s)]];
@@ -2217,7 +2223,7 @@ async function entrar(email,senha){travado();
   const onde=S&&S.onde;S=dadosDe(email)||null;
   try{await nuvemCarregar()}catch(e){console.warn(e)}
   if(!S||!S.conta){S=blank0();S.onde=onde;const m=j.user&&j.user.user_metadata||{};S.conta={nome:m.nome||"",email,tel:m.tel||"",criado:(s.criado||today()).slice(0,10)};S.trial={inicio:S.conta.criado};criarMeu();if(ULTASSIN!==undefined)S.assin=ULTASSIN}
-  save();return}
+  migrarBase();save();return}
  const C=contas(),c=C[email];
  if(!c){errou();throw new Error("Essa conta não existe neste aparelho. Confira o e-mail ou crie uma conta.")}
  const h=await hashSenha(senha,c.salt,c.it);if(h.hash!==c.hash){errou();throw new Error("E-mail ou senha incorretos.")}
@@ -2337,7 +2343,7 @@ function ondeOk(){const i=$("#onbNome"),nm=(i?i.value:NOMESEL).trim().replace(/\
 /* ---- empresa própria, já com os canais da resposta ---- */
 function criarMeu(){const on=S.onde||[],CA=canaisDe(on),s=blank();
  s.perfil={nome:"Minha empresa",dono:(S.conta&&S.conta.nome||S.nome||"").split(" ")[0],tipo:tipoDe(on),regime:"simples",imposto:6,das:0};
- s.canais.forEach(c=>c.ativo=CA.includes(c.id));nomearCat(s);s.base={valor:0,data:today()};s.basePes={valor:0,data:today()};
+ s.canais.forEach(c=>c.ativo=CA.includes(c.id));nomearCat(s);s.base={valor:0,data:today(),ts:Date.now()};s.basePes={valor:0,data:today(),ts:Date.now()};
  s.mod={pes:true,inv:true};s.tourFeito=true;s.reservaMin=2000;if(!s.trial)s.trial={inicio:(S.conta&&S.conta.criado)||today()};S=s}
 
 /* ---- quem só está olhando pode mexer à vontade na tela, mas para gravar precisa de conta ---- */
@@ -2433,7 +2439,9 @@ async function boot(){
  if(S&&!S.perfil&&!S.conta)S=null;
  if(S&&!S.conta){lembrar(S);S=null}
  if(S&&S.conta&&!S.trial){S.trial={inicio:S.conta.criado||today()};save()}
+ if(migrarBase())save();
  if(!dbReady&&!nuvemOn())setSync("Salvo neste navegador");
+ if(nuvemOn()&&!(sessao()&&sessao().uid))setSync("Exemplo: nada é salvo");
  if(S||$("#onb #onbNome")===null)render(); // a pergunta já está na tela: não redesenha para não apagar o que a pessoa digitou
 }
 boot();
