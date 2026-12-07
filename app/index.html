@@ -2015,8 +2015,8 @@ document.addEventListener("click",e=>{const b=e.target.closest(".btn.y,.tabs .pl
 
 /* ============ conta, visão rápida, acesso e assinatura ============ */
 // CONTA: criar conta e entrar ficam em 06c-nuvem.js (senha com PBKDF2 no aparelho, ou Supabase Auth quando NUVEM estiver preenchida).
-// KIWIFY: cole aqui o link do checkout de cada plano (painel da Kiwify > Produtos > o produto > Links). PREENCHER, dado do Davi.
-const KIWIFY={mensal:"",anual:""};
+// KIWIFY: link do checkout de cada plano (painel da Kiwify > Produtos > Antevê > Links).
+const KIWIFY={mensal:"https://pay.kiwify.com.br/4yzrUUf",anual:"https://pay.kiwify.com.br/cjlpvag"};
 // Mensal vence 30 dias depois, sempre contado da data do 1º pagamento. Anual, 365. Depois do vencimento há 5 dias de tolerância, como na Kiwify.
 const ASSIN={mensal:30,anual:365,graca:5,avisoAnual:5,avisoMensal:3};
 const nDias=(a,b)=>Math.round((new Date(b+"T12:00")-new Date(a+"T12:00"))/864e5);
@@ -2074,10 +2074,15 @@ function paywall(A){const o=$("#onb");o.hidden=false;const eco=PLANO.mensal*12-P
  <p style="margin:0;opacity:.85">${bl?"O pagamento que vencia em "+dm(A.vence)+" não entrou. ":""}Seus dados estão guardados. Assine para voltar a lançar e ver o caixa do futuro.</p>
  ${ofertaHTML()}
  <p style="margin:0;font-size:13px;opacity:.8">Pagamento pela Kiwify, no cartão, Pix ou boleto. Cancele quando quiser, sem multa. Dúvidas: <a href="mailto:suporte.anteve@gmail.com" style="color:inherit">suporte.anteve@gmail.com</a>.</p>
- <div class="row" style="justify-content:space-between"><button class="btn g sm" data-act="copiar">Copiar meus dados</button>${checkoutLigado()||nuvemOn()?"":`<button class="btn g sm" data-act="jaPaguei" title="Só aparece enquanto o checkout da Kiwify não estiver ligado">Simular pagamento (teste)</button>`}</div></div>`}
+ ${nuvemOn()&&S.conta&&S.conta.email?`<p style="margin:0;font-size:13px;opacity:.8">Pague com o mesmo e-mail desta conta, <b>${esc(S.conta.email)}</b>. É ele que libera o acesso.</p>`:""}
+ <div class="row" style="justify-content:space-between"><button class="btn g sm" data-act="copiar">Copiar meus dados</button>${nuvemOn()?`<button class="btn g sm" data-act="jaPagueiNuvem">Já paguei, liberar</button>`:""}${checkoutLigado()||nuvemOn()?"":`<button class="btn g sm" data-act="jaPaguei" title="Só aparece enquanto o checkout da Kiwify não estiver ligado">Simular pagamento (teste)</button>`}</div></div>`}
 
-function assinar(plano){const u=KIWIFY[plano];
- if(u){window.open(u,"_blank","noopener");toast("O pagamento da Kiwify abriu em outra aba. Depois de pagar, volte aqui.")}
+// O e-mail vai junto para a Kiwify já abrir preenchido: é por ele que o pagamento libera esta conta.
+function linkPagar(plano){const u=KIWIFY[plano];if(!u)return "";const c=S&&S.conta||{},q=new URLSearchParams();
+ if(c.email)q.set("email",c.email);if(c.nome)q.set("name",c.nome);let t=String(c.tel||"").replace(/\D/g,"");if(/^55\d{10,11}$/.test(t))t=t.slice(2);if(t)q.set("phone",t);
+ const x=q.toString();return x?u+"?"+x:u}
+function assinar(plano){const u=linkPagar(plano);
+ if(u){const w=window.open(u,"_blank");if(!w){location.href=u;return}try{w.opener=null}catch(e){}toast("O pagamento abriu em outra aba. Use o mesmo e-mail desta conta. Depois de pagar, volte aqui.")}
  else toast("O pagamento pela Kiwify ainda não está ligado nesta versão. Nada foi cobrado.")}
 
 // KIWIFY webhook: quando o servidor existir, é ele que chama isto ao receber "compra aprovada" ou "assinatura renovada".
@@ -2109,6 +2114,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
  else if(a==="ofPl"){ofertaPlano(b)}
  else if(a==="cancelarAssin"){const m="mailto:suporte.anteve@gmail.com?subject="+encodeURIComponent("Cancelar minha assinatura do Antevê")+"&body="+encodeURIComponent("Quero cancelar minha assinatura. E-mail da compra: ");
   openModal(`<div class="ch"><h2>Cancelar assinatura</h2><button class="icon" data-x aria-label="Fechar">${ic("i-x")}</button></div><p style="margin:0">Sem multa e sem precisar explicar. A cobrança seguinte não acontece e os seus lançamentos continuam guardados.</p><p class="soft" style="margin:0;font-size:14px">Cancele pelo link que chegou no e-mail da compra, ou mande o pedido pronto abaixo.</p><div class="row" style="justify-content:flex-end"><button type="button" class="btn g" data-x>Voltar</button><a class="btn y" href="${m}">Pedir o cancelamento</a></div>`)}
+ else if(a==="jaPagueiNuvem"){b.disabled=true;b.textContent="Conferindo…";conferirAssin(true).then(ok=>{if(!ok){b.disabled=false;b.textContent="Já paguei, liberar";const st=S&&S.conta&&acesso().st;if(st==="expirado"||st==="bloqueado")toast("O pagamento ainda não chegou. No Pix e no cartão leva alguns minutos; no boleto, até 3 dias úteis. Se demorar, escreva para suporte.anteve@gmail.com.")}})}
  else if(a==="jaPaguei"&&!checkoutLigado()&&!nuvemOn()){registrarPagamento(b.dataset.plano||"mensal");location.hash="inicio";render();toast("Pagamento simulado. Na versão final quem libera é a Kiwify.")}
 });
 
@@ -2218,8 +2224,17 @@ let ultPuxa=0;
 async function nuvemPuxar(){if(!nuvemOn()||!S||!S.conta||S.exemplo||nSalvando)return;const s=sessao();if(!s||!s.uid||Date.now()-ultPuxa<15000)return;ultPuxa=Date.now();
  try{await renovar();const x=await sb("/rest/v1/estados?select=salvo:dados->>salvo&user_id=eq."+encodeURIComponent(s.uid),{auth:true});const rs=x&&x[0]&&x[0].salvo,B=lerBase();
   if(rs&&(!B||rs!==B.salvo)&&rs!==S.salvo){await nuvemCarregar();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}if(livre())render()}}catch(e){}}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")nuvemPuxar()});
-window.addEventListener("focus",nuvemPuxar);
+// Depois de pagar na Kiwify, o servidor grava a assinatura. Ao voltar para a aba (ou no botão "Já paguei"), o app confere e libera.
+let ultAssin=0;
+async function conferirAssin(forcar){if(!nuvemOn()||!S||!S.conta||S.exemplo)return false;const s=sessao();if(!s||!s.uid)return false;
+ if(!forcar&&Date.now()-ultAssin<8000)return false;ultAssin=Date.now();
+ try{await renovar();const a=await sb("/rest/v1/assinaturas?select=plano,vence_em,pago_em&user_id=eq."+encodeURIComponent(s.uid),{auth:true});
+  const r=a&&a[0];ULTASSIN=r&&r.vence_em?{plano:r.plano,venceEm:r.vence_em,pagoEm:r.pago_em}:null;
+  const antes=JSON.stringify(S.assin||null);S.assin=ULTASSIN;if(JSON.stringify(S.assin||null)!==antes){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render();return true}}catch(e){}
+ return false}
+const voltou=()=>{nuvemPuxar();const st=S&&S.conta&&acesso().st;if(st==="expirado"||st==="bloqueado"||st==="atrasado")conferirAssin();else if(st==="ativo"&&Date.now()-ultAssin>6e5)conferirAssin()};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")voltou()});
+window.addEventListener("focus",voltou);
 window.addEventListener("online",()=>{if(nuvemOn()&&sessao()&&sessao().uid&&S&&S.conta&&!S.exemplo)nuvemFlush()});
 
 /* ---- contas criadas antes de 07/12: o saldo não tinha hora, e o que foi lançado no mesmo dia ficava fora do caixa ---- */
