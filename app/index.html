@@ -2201,7 +2201,8 @@ async function nuvemGravar(s,d){const B=lerBase(),corpo={dados:d,atualizado:new 
  const est=await sb("/rest/v1/estados?select=dados&user_id=eq."+encodeURIComponent(s.uid),{auth:true});
  if(est&&est[0]&&est[0].dados&&est[0].dados.salvo!==d.salvo)return false;
  await sb("/rest/v1/estados?on_conflict=user_id",{method:"POST",auth:true,headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:{user_id:s.uid,...corpo}});return true}
-async function nuvemFlush(){if(nSalvando){nDeNovo=true;return}nSalvando=true;setSync("Salvando…");
+let nApagando=false;
+async function nuvemFlush(){if(nApagando)return;if(nSalvando){nDeNovo=true;return}nSalvando=true;setSync("Salvando…");
  try{await renovar();const s=sessao();let junto=false;
   if(!s||!s.uid){nSalvando=false;setSync("Entre de novo para salvar na nuvem");return}
   for(let i=0;i<4;i++){const d=JSON.parse(JSON.stringify(S));delete d.assin; // a assinatura quem grava é o servidor, nunca o app
@@ -2454,13 +2455,19 @@ V.conta.after=()=>{const f=$("#fConta");if(!f)return;
     x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,z,z);S.foto=cv.toDataURL(fl.type==="image/jpeg"?"image/jpeg":"image/png",.86);save();render();toast("Foto salva")}
    catch(e){toast("Não carregou: o navegador não conseguiu ler esta imagem ("+(e&&e.message||"erro")+")")}finally{URL.revokeObjectURL(u)}};
   img.onerror=()=>{URL.revokeObjectURL(u);toast("Não carregou: o arquivo está corrompido ou não é uma imagem de verdade")};img.src=u}};
-async function excluirConta(){if(!await ask("Excluir sua conta?\nApaga o cadastro e todos os lançamentos, canais e investimentos deste aparelho. Copie seus dados antes se quiser guardar. Não dá para desfazer.","Excluir conta",true))return;
- const em=S.conta&&S.conta.email;
+async function excluirConta(){if(!await ask("Excluir sua conta?\nApaga o cadastro e todos os lançamentos, canais e investimentos, neste aparelho e na nuvem. Copie seus dados antes se quiser guardar. Não dá para desfazer.","Excluir conta",true))return;
+ const em=S.conta&&S.conta.email;let naNuvem="";
+ if(nuvemOn()&&em&&sessao()&&sessao().uid){nApagando=true;for(let i=0;i<40&&nSalvando;i++)await new Promise(r=>setTimeout(r,250));
+  const uid=sessao().uid;
+  try{await renovar();await sb("/rest/v1/estados?user_id=eq."+encodeURIComponent(uid),{method:"DELETE",auth:true});naNuvem="dados"}
+  catch(e){nApagando=false;toast("Não excluiu: sem conexão com o servidor. Tente de novo com internet.");return}
+  try{await sb("/rest/v1/rpc/apagar_minha_conta",{method:"POST",auth:true,body:{}});naNuvem="tudo"}catch(e){}}
  try{if(em){const C=contas();delete C[em];gravarContas(C);localStorage.removeItem(DK+em)}}catch(e){}
  if(em&&S.assin&&acesso().st==="ativo")toast("Lembre de cancelar a assinatura na Kiwify, pelo link do e-mail da compra.");
  gravarSessao(null);closeModal();fecharTour();S=null;try{localStorage.removeItem(LS)}catch(e){}
- if(nuvemOn()&&em)window.open("mailto:suporte.anteve@gmail.com?subject="+encodeURIComponent("Excluir minha conta do Antevê")+"&body="+encodeURIComponent("Quero excluir minha conta e todos os meus dados. E-mail: "+em),"_self");
- location.hash="inicio";render();toast("Conta excluída. Seus dados foram apagados deste aparelho.")}
+ nApagando=false;try{localStorage.removeItem(NB)}catch(e){}
+ if(naNuvem==="dados")window.open("mailto:suporte.anteve@gmail.com?subject="+encodeURIComponent("Excluir minha conta do Antevê")+"&body="+encodeURIComponent("Quero excluir minha conta e todos os meus dados. E-mail: "+em),"_self");
+ location.hash="inicio";render();toast(naNuvem==="tudo"?"Conta excluída. Seus dados foram apagados.":naNuvem?"Lançamentos apagados. Envie o e-mail que abriu para apagarmos o seu login.":"Conta excluída. Seus dados foram apagados deste aparelho.")}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-act]");if(!b)return;const a=b.dataset.act;
  if(a==="excluirConta")excluirConta();
  else if(a==="tirarFoto"){delete S.foto;save();render();toast("Foto removida")}
