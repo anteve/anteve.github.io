@@ -1626,7 +1626,10 @@ const PLANO={dias:15,mensal:47,anual:394.8};
 function teste(){if(!S||!S.perfil||S.exemplo||!S.trial||S.assin)return null;
  const passou=Math.max(0,Math.round((new Date(today()+"T12:00")-new Date(S.trial.inicio+"T12:00"))/864e5));
  const resta=Math.max(0,PLANO.dias-passou);return {resta,fim:addD(S.trial.inicio,PLANO.dias),acabou:resta<=0}}
-function planosHTML(acabou){const eco=PLANO.mensal*12-PLANO.anual;
+function planosHTML(acabou){const eco=PLANO.mensal*12-PLANO.anual,AC=typeof acesso==="function"?acesso():{};
+ if(AC.st==="ativo"||AC.st==="atrasado")return `<div class="ch"><h2>Você já assina o Antevê</h2><button class="icon" data-x aria-label="Fechar">${ic("i-x")}</button></div>
+ <p style="margin:0">Plano <b>${esc(AC.plano||"")}</b>, ${AC.st==="ativo"?(AC.plano==="mensal"?"renova":"vence")+" em "+dm(AC.vence):"pagamento pendente desde "+dm(AC.vence)}. Nada a fazer aqui.</p>
+ <div class="row" style="justify-content:flex-end"><button class="btn g sm" data-act="cancelarAssin">Cancelar assinatura</button><button class="btn y sm" data-x>Fechar</button></div>`;
  return `<div class="ch"><h2>${acabou?"Seu teste grátis acabou":"Escolha seu plano"}</h2></div>
  <p class="soft" style="margin:0">${acabou?"Seus dados continuam guardados. Escolha um plano para voltar a lançar e ver o caixa do futuro.":"Você tem "+PLANO.dias+" dias grátis, sem cartão. Depois, escolha como quer continuar."}</p>
  ${ofertaHTML()}
@@ -2153,22 +2156,68 @@ function sessaoDe(j){return {email:(j.user&&j.user.email||"").toLowerCase(),uid:
 async function renovar(){const s=sessao();if(!s||!s.rt)return;if(s.exp-Date.now()>60000)return;
  try{const j=await sb("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:s.rt}});gravarSessao(sessaoDe(j))}
  catch(e){if(e.status===400||e.status===401){gravarSessao(null);render()}}}
+/* ---- dois aparelhos ao mesmo tempo: junta as mudanças em vez de uma apagar a outra ----
+   NB guarda a última versão que este aparelho sabe que está na nuvem (a "base").
+   Ao salvar, só grava se a nuvem ainda está nessa base; se outro aparelho salvou antes, junta as duas versões. */
+const NB="anteve.nb";
+function lerBase(){try{const b=JSON.parse(localStorage.getItem(NB)||"null");const s=sessao();return b&&s&&b.uid===s.uid?b.d:null}catch(e){return null}}
+function gravarBase(d){try{const s=sessao();localStorage.setItem(NB,JSON.stringify({uid:s&&s.uid,d}))}catch(e){try{localStorage.removeItem(NB)}catch(x){}}}
+const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function mesclarLista(b,l,r){b=Array.isArray(b)?b:[];l=Array.isArray(l)?l:[];r=Array.isArray(r)?r:[];
+ const id=x=>x&&x.id,mB=new Map(b.map(x=>[id(x),x])),mR=new Map(r.map(x=>[id(x),x])),mL=new Map(l.map(x=>[id(x),x]));
+ const out=[];
+ for(const x of l){const k=id(x),bx=mB.get(k);
+  if(mR.has(k))out.push(bx&&igual(x,bx)?mR.get(k):x);        // nos dois: fica a versão que mudou
+  else if(!(bx&&igual(x,bx)))out.push(x)}                    // só aqui: novo deste aparelho (ou apagado lá e mexido aqui)
+ for(const x of r){const k=id(x);if(mL.has(k))continue;const bx=mB.get(k);
+  if(!(bx&&igual(x,bx)))out.push(x)}                          // só lá: novo do outro aparelho (se estava na base, foi apagado aqui)
+ return out}
+function mesclar(B,L,R){if(!R)return L;if(!L)return R;const o={};
+ for(const k of new Set([...Object.keys(L),...Object.keys(R)])){
+  if(k==="lanc"||k==="inv"||k==="canais")o[k]=mesclarLista(B&&B[k],L[k],R[k]);
+  else if(k==="dias")o[k]=[...new Set([...(L[k]||[]),...(R[k]||[])])].sort().slice(-400);
+  else o[k]=B&&igual(L[k],B[k])&&k in R?R[k]:(k in L?L[k]:R[k])}
+ return o}
+const livre=()=>!$("#modal.on")&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
 async function nuvemCarregar(){await renovar();const s=sessao();if(!s||!s.uid)return false;
  const [est,ass]=await Promise.all([sb("/rest/v1/estados?select=dados,atualizado&user_id=eq."+encodeURIComponent(s.uid),{auth:true}),
   sb("/rest/v1/assinaturas?select=plano,vence_em,pago_em&user_id=eq."+encodeURIComponent(s.uid),{auth:true})]);
- const r=est&&est[0]&&est[0].dados;
- if(r&&r.v===1&&(!S||S.exemplo||!S.salvo||(r.salvo||"")>=S.salvo))S=Object.assign(blank0(),r);
+ const r=est&&est[0]&&est[0].dados;let mudou=false;
+ if(r&&r.v===1){const B=lerBase(),meu=S&&!S.exemplo&&S.conta&&String(S.conta.email||"").toLowerCase()===s.email;
+  if(!meu||(B&&S.salvo===B.salvo)||!S.salvo)S=Object.assign(blank0(),r);          // nada pendente aqui: fica a da nuvem
+  else if(S.salvo!==r.salvo){S=Object.assign(blank0(),mesclar(B,S,r));mudou=true}   // os dois mudaram: junta
+  gravarBase(r)}
  {const a=ass&&ass[0];ULTASSIN=a&&a.vence_em?{plano:a.plano,venceEm:a.vence_em,pagoEm:a.pago_em}:null}
  if(S&&S.conta){S.assin=ULTASSIN;if(s.criado){S.conta.criado=s.criado.slice(0,10);S.trial={inicio:S.conta.criado}}}
+ if(mudou)save();
  return true}
 let ULTASSIN;
 let nSalvando=false,nDeNovo=false,nFalhas=0;
+async function nuvemGravar(s,d){const B=lerBase(),corpo={dados:d,atualizado:new Date().toISOString()};
+ if(B&&B.salvo){const rows=await sb("/rest/v1/estados?user_id=eq."+encodeURIComponent(s.uid)+"&dados->>salvo=eq."+encodeURIComponent(B.salvo)+"&select=user_id",{method:"PATCH",auth:true,headers:{Prefer:"return=representation"},body:corpo});
+  return !!(rows&&rows.length)}  // false: outro aparelho salvou antes
+ const est=await sb("/rest/v1/estados?select=dados&user_id=eq."+encodeURIComponent(s.uid),{auth:true});
+ if(est&&est[0]&&est[0].dados&&est[0].dados.salvo!==d.salvo)return false;
+ await sb("/rest/v1/estados?on_conflict=user_id",{method:"POST",auth:true,headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:{user_id:s.uid,...corpo}});return true}
 async function nuvemFlush(){if(nSalvando){nDeNovo=true;return}nSalvando=true;setSync("Salvando…");
- try{await renovar();const s=sessao();const d=Object.assign({},S);delete d.assin; // a assinatura quem grava é o servidor, nunca o app
-  await sb("/rest/v1/estados?on_conflict=user_id",{method:"POST",auth:true,headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:{user_id:s.uid,dados:d,atualizado:new Date().toISOString()}});
-  nFalhas=0;setSync("Salvo na nuvem")}
- catch(e){setSync(e.status===401||e.status===403?"Não salvou: confira seu acesso":"Sem internet, guardado neste aparelho");if(!e.status||e.status===429||e.status>=500){nFalhas++;setTimeout(nuvemFlush,Math.min(60000,5000*2**(nFalhas-1))+Math.random()*2000)}}
+ try{await renovar();const s=sessao();let junto=false;
+  if(!s||!s.uid){nSalvando=false;setSync("Entre de novo para salvar na nuvem");return}
+  for(let i=0;i<4;i++){const d=JSON.parse(JSON.stringify(S));delete d.assin; // a assinatura quem grava é o servidor, nunca o app
+   if(await nuvemGravar(s,d)){gravarBase(d);break}
+   if(i===3)throw Object.assign(new Error("conflito"),{status:409});
+   const est=await sb("/rest/v1/estados?select=dados&user_id=eq."+encodeURIComponent(s.uid),{auth:true});const R=est&&est[0]&&est[0].dados;
+   const as=S.assin;S=Object.assign(blank0(),mesclar(lerBase(),S,R));S.assin=as;S.salvo=new Date().toISOString();if(R)gravarBase(R);junto=true}
+  nFalhas=0;setSync("Salvo na nuvem");if(junto){limparMemo();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}if(livre())render()}}
+ catch(e){setSync(e.status===401||e.status===403?"Não salvou: confira seu acesso":"Sem internet, guardado neste aparelho");if(!e.status||e.status===409||e.status===429||e.status>=500){nFalhas++;setTimeout(nuvemFlush,Math.min(60000,5000*2**(nFalhas-1))+Math.random()*2000)}}
  nSalvando=false;if(nDeNovo){nDeNovo=false;nuvemFlush()}}
+// ao voltar para o app (trocou de aba, desbloqueou o celular): traz o que outro aparelho salvou
+let ultPuxa=0;
+async function nuvemPuxar(){if(!nuvemOn()||!S||!S.conta||S.exemplo||nSalvando)return;const s=sessao();if(!s||!s.uid||Date.now()-ultPuxa<15000)return;ultPuxa=Date.now();
+ try{await renovar();const x=await sb("/rest/v1/estados?select=salvo:dados->>salvo&user_id=eq."+encodeURIComponent(s.uid),{auth:true});const rs=x&&x[0]&&x[0].salvo,B=lerBase();
+  if(rs&&(!B||rs!==B.salvo)&&rs!==S.salvo){await nuvemCarregar();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}if(livre())render()}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")nuvemPuxar()});
+window.addEventListener("focus",nuvemPuxar);
+window.addEventListener("online",()=>{if(nuvemOn()&&sessao()&&sessao().uid&&S&&S.conta&&!S.exemplo)nuvemFlush()});
 
 /* ---- contas criadas antes de 07/12: o saldo não tinha hora, e o que foi lançado no mesmo dia ficava fora do caixa ---- */
 function migrarBase(){if(!S||!S.conta||S.exemplo)return false;let mud=false;
@@ -2237,7 +2286,7 @@ async function esqueci(email){
  try{await sb("/auth/v1/recover",{method:"POST",body:{email}})}catch(e){}
  return "Se existir uma conta com esse e-mail, chega um link para criar uma senha nova. Confira também o spam."}
 function sair(){guardarDados();const s=sessao();
- if(nuvemOn()&&s&&s.at){sb("/auth/v1/logout",{method:"POST",auth:true}).catch(()=>{});try{localStorage.removeItem(DK+s.email);localStorage.removeItem(LS)}catch(e){}}
+ if(nuvemOn()&&s&&s.at){sb("/auth/v1/logout",{method:"POST",auth:true}).catch(()=>{});try{localStorage.removeItem(DK+s.email);localStorage.removeItem(LS);localStorage.removeItem(NB)}catch(e){}}
  gravarSessao(null);closeModal();fecharTour();
  if(nuvemOn()){const onde=S&&S.onde,nm=S&&S.nome;S=null;exemplo(tipoDe(onde||[]),canaisDe(onde||[]));S.onde=onde;S.nome=nm;S.perfil.dono=(nm||"").split(" ")[0];S.tourFeito=true;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
  location.hash="inicio";render();toast("Você saiu da conta")}
@@ -2310,7 +2359,7 @@ function depoisDeEntrar(nova){closeModal();$("#onb").hidden=true;fecharTour();co
  location.hash=p&&p.go?p.go:"inicio";render();
  const f={lancar:()=>abrirLancar("venda"),lancarPes:()=>abrirLancar("pes"),lancarGasto:()=>abrirLancar("gasto"),saldoPes:()=>ajustarSaldo("pes"),orc:editarOrc,inv:()=>formInv(),novoCanal};
  const go=p&&f[p.act]?f[p.act]:nova?()=>ajustarSaldo("emp"):null;
- if(go)setTimeout(go,350);
+ if(go)setTimeout(()=>{if(!$("#modal.on"))go()},350); // não troca um formulário que a pessoa já abriu
  toast(nova?`Conta criada${n?", "+n:""}. Seus ${PLANO.dias} dias grátis começaram hoje. Comece pelo saldo de hoje.`:`Que bom te ver${n?", "+n:""}.`)}
 
 /* ---- uma pergunta só, antes de mostrar o app ---- */
