@@ -1230,7 +1230,7 @@ function detalhe(d){
 }
 document.querySelector('.prev .seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;modo=b.dataset.m;document.querySelectorAll('.prev .seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 $('dias').addEventListener('click',e=>{const b=e.target.closest('.dia');if(!b)return;sel=+b.dataset.i;document.querySelectorAll('.dia').forEach(x=>x.setAttribute('aria-pressed',x===b));detalhe(serie(modo))});
-document.addEventListener('click',e=>{const a=e.target.closest('.aj');document.querySelectorAll('.aj.on').forEach(x=>{if(x!==a)x.classList.remove('on')});if(a)a.classList.toggle('on')});
+document.addEventListener('click',e=>{const a=e.target.closest('.aj');document.querySelectorAll('.aj.on').forEach(x=>{if(x!==a)x.classList.remove('on')});if(a){a.classList.toggle('on');const t=a.querySelector('.tip');if(t&&a.classList.contains('on')){t.style.translate='';const b=t.getBoundingClientRect(),R=b.right+(t.offsetWidth-b.width),L=R-t.offsetWidth,m=document.documentElement.clientWidth-12;let dx=0;if(R>m)dx=Math.max(m-R,12-L);else if(L<12)dx=12-L;if(dx)t.style.translate=Math.round(dx)+'px 0'}}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.aj.on').forEach(x=>x.classList.remove('on'))});
 render();
 $('c15').textContent=dt(15).getDate();$('c24').textContent=dt(24).getDate();$('c24b').textContent=dt(24).getDate();
